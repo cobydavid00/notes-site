@@ -6,23 +6,26 @@
 <meta name="robots" content="noindex, nofollow">
 <title>노트</title>
 <style>
-body{margin:0;background:#faf8f5;color:#1f1d1a;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}
-.box{max-width:420px;width:calc(100% - 40px);background:#fff;border:1px solid #e8e2da;border-radius:14px;padding:22px;box-shadow:0 6px 20px rgba(60,40,30,.06)}
-h1{font-size:16px;margin:0 0 8px}
-p{font-size:13.5px;color:#6f6a63;margin:0 0 12px;line-height:1.5}
-input{width:100%;box-sizing:border-box;border:1px solid #e8e2da;border-radius:10px;padding:10px 12px;font-size:14px}
-button{margin-top:10px;border:0;background:#b5495b;color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer}
-.err{color:#b5495b;font-size:13px;margin-top:8px}
+:root{color-scheme:light;--paper:#faf7f2;--ink:#302925;--muted:#685f57;--wine:#672d3d;--line:#dbd1c5}
+*{box-sizing:border-box}
+body{min-height:100vh;min-height:100dvh;margin:0;display:grid;place-items:center;background:var(--paper);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.box{width:min(360px,calc(100% - 32px));padding:24px;border:1px solid var(--line);border-top:3px solid var(--wine);border-radius:7px;background:#fffdf8}
+h1{font:600 25px/1.35 "Iowan Old Style","AppleMyungjo",Georgia,serif;letter-spacing:-.04em;margin:0 0 6px}
+p{margin:0;color:var(--muted);font-size:14px}
+input{margin-top:16px;width:100%;min-height:44px;padding:9px 11px;font:inherit;color:var(--ink);border:1px solid #c4b6ad;border-radius:4px;background:#fffefa}
+button{display:block;margin:10px 0 0 auto;min-height:41px;padding:7px 20px;background:var(--wine);color:#fffaf0;border:0;border-radius:4px;font-family:inherit;font-size:14px;font-weight:650;cursor:pointer}
+input:focus-visible,button:focus-visible{outline:2px solid #87582c;outline-offset:3px}
+.err{color:#942e35;margin-top:6px;font-size:13px}.err:empty{display:none}
 </style>
 </head>
 <body>
 <div class="box" id="box">
-  <h1>잠깐만요</h1>
-  <p id="msg">불러오는 중…</p>
+  <h1>노트 열기</h1>
+  <p id="msg" role="status">불러오는 중…</p>
   <div id="form" style="display:none">
-    <input id="key" placeholder="받은 링크 전체나 # 뒤의 글자를 붙여넣기">
+    <input id="key" type="password" aria-label="받은 링크 또는 열쇠" placeholder="받은 링크 또는 열쇠" autocomplete="off" spellcheck="false">
     <button id="go">열기</button>
-    <div class="err" id="err"></div>
+    <div class="err" id="err" role="alert"></div>
   </div>
 </div>
 <script>
@@ -30,7 +33,7 @@ button{margin-top:10px;border:0;background:#b5495b;color:#fff;border-radius:10px
   const $=id=>document.getElementById(id);
   const b64=s=>{ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return Uint8Array.from(atob(s),c=>c.charCodeAt(0)); };
   function showForm(err){ $('msg').textContent='이 페이지는 링크에 포함된 열쇠로만 열려요.'; $('form').style.display='block'; $('err').textContent=err||''; }
-  async function open(secret){
+  async function open(secret,view){
     try{
       $('msg').textContent='여는 중…';
       const res=await fetch('site.enc',{cache:'no-store'}); if(!res.ok) throw new Error('파일을 못 불러왔어요');
@@ -42,11 +45,28 @@ button{margin-top:10px;border:0;background:#b5495b;color:#fff;border-radius:10px
       const key=await crypto.subtle.deriveKey({name:'HKDF',salt,info:enc.encode('wnb1'),hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
       const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);
       const html=new TextDecoder().decode(pt);
-      if(location.hash.slice(1)!==secret) history.replaceState(null,'',location.pathname+location.search+'#'+secret);
+      const address=new URL(location.href);
+      if(view)address.searchParams.set('view',view);
+      address.hash=secret;
+      if(address.href!==location.href)history.replaceState(null,'',address.pathname+address.search+address.hash);
       document.open(); document.write(html); document.close();
     }catch(e){ showForm('열쇠가 맞지 않아요. 링크를 다시 확인해 주세요.'); }
   }
-  $('go').onclick=()=>{ let v=$('key').value.trim(); const i=v.indexOf('#'); if(i>=0) v=v.slice(i+1); if(!v){ $('err').textContent='값을 넣어 주세요'; return; } open(v); };
+  $('go').onclick=()=>{
+    const input=$('key').value.trim();
+    const marker=input.indexOf('#');
+    const secret=marker>=0?input.slice(marker+1):input;
+    if(!secret){$('err').textContent='값을 넣어 주세요';return;}
+    let view;
+    if(marker>0){
+      try{
+        const pasted=new URL(input);
+        const wanted=pasted.searchParams.get('view');
+        if(['tasks','cal','budget','honeymoon','vendors','qs','home','notice'].includes(wanted))view=wanted;
+      }catch{}
+    }
+    open(secret,view);
+  };
   $('key').addEventListener('keydown',e=>{ if(e.key==='Enter') $('go').click(); });
   const frag=location.hash.slice(1);
   if(!crypto||!crypto.subtle){ $('msg').textContent='이 브라우저에서는 열 수 없어요 (https 필요).'; return; }
