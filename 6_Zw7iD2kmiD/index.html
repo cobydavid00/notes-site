@@ -62,7 +62,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #87582c;outline-offse
       try{
         const pasted=new URL(input);
         const wanted=pasted.searchParams.get('view');
-        if(['tasks','cal','budget','honeymoon','vendors','qs','home','notice'].includes(wanted))view=wanted;
+        if(['tasks','cal','budget','honeymoon','vendors','home'].includes(wanted))view=wanted;
       }catch{}
     }
     open(secret,view);
